@@ -4,17 +4,20 @@
  */
 import * as vscode from 'vscode';
 import { BG_ALPHA, BG_PALETTE, FG_PALETTE } from '../colors';
-import type { FromWebviewMessage, ToWebviewMessage } from '../types';
+import { errorMessage } from '../errors';
+import type { AddResult, FromWebviewMessage, ToWebviewMessage, WebviewAction } from '../types';
 import { buildHtml, createNonce } from './html';
 
 export const VIEW_ID = 'wordHighlighter.wordsView';
 
+type StateMessage = Extract<ToWebviewMessage, { type: 'state' }>;
+
 /** Webview からの操作を処理する側（extension.ts）が実装する */
 export interface SidebarHost {
-  /** 現在の状態を、Webview へ送る形で返す */
-  snapshot(): Extract<ToWebviewMessage, { type: 'state' }>;
+  /** Webview に表示する、現在の状態を返す */
+  snapshot(): Pick<StateMessage, 'state' | 'invalid' | 'corrupted'>;
   /** Webview からの操作を処理する。登録のときは結果を返す */
-  handle(message: FromWebviewMessage): Promise<{ ok: boolean; error?: string } | void>;
+  handle(message: WebviewAction): Promise<AddResult | void>;
 }
 
 export class SidebarProvider implements vscode.WebviewViewProvider, vscode.Disposable {
@@ -27,6 +30,8 @@ export class SidebarProvider implements vscode.WebviewViewProvider, vscode.Dispo
   ) {}
 
   resolveWebviewView(view: vscode.WebviewView): void {
+    // ビューが作り直されたときに、前のビューのリスナーを残さない
+    this.dispose();
     this.view = view;
     const mediaUri = vscode.Uri.joinPath(this.extensionUri, 'media');
     view.webview.options = { enableScripts: true, localResourceRoots: [mediaUri] };
@@ -56,7 +61,13 @@ export class SidebarProvider implements vscode.WebviewViewProvider, vscode.Dispo
 
   /** 現在の状態を Webview に送る（表示されていなければ何もしない） */
   postState(): void {
-    this.post(this.host.snapshot());
+    this.post({
+      type: 'state',
+      ...this.host.snapshot(),
+      bgPalette: BG_PALETTE,
+      fgPalette: FG_PALETTE,
+      bgAlpha: BG_ALPHA,
+    });
   }
 
   private post(message: ToWebviewMessage): void {
@@ -72,24 +83,17 @@ export class SidebarProvider implements vscode.WebviewViewProvider, vscode.Dispo
     }
     try {
       const result = await this.host.handle(message);
-      if (message.type === 'add' && result) {
-        this.post({ type: 'addResult', ok: result.ok, error: result.error });
+      if (result) {
+        this.post({ type: 'addResult', ...result });
       }
     } catch (e) {
-      void vscode.window.showErrorMessage(`word-highlighter: 操作に失敗しました（${e instanceof Error ? e.message : String(e)}）`);
+      void vscode.window.showErrorMessage(`word-highlighter: 操作に失敗しました（${errorMessage(e)}）`);
     }
   }
 
   dispose(): void {
-    for (const d of this.disposables) {
+    for (const d of this.disposables.splice(0)) {
       d.dispose();
     }
   }
 }
-
-/** Webview へ送る、パレットなどの固定値 */
-export const PALETTE_INFO = {
-  bgPalette: BG_PALETTE,
-  fgPalette: FG_PALETTE,
-  bgAlpha: BG_ALPHA,
-} as const;

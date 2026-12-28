@@ -33,6 +33,7 @@ flowchart LR
 | `src/decorator.ts` | 装飾の適用、(文字色, 背景色) ごとの装飾の共有と破棄、再描画の待ち時間 |
 | `src/colors.ts` | パレットと、背景色の透明度（`BG_ALPHA`） |
 | `src/types.ts` | 状態と、Webview とのメッセージの型 |
+| `src/errors.ts` | 例外からエラー文を取り出す処理 |
 | `src/sidebar/provider.ts` | Webview ビューのプロバイダ |
 | `src/sidebar/html.ts` | Webview の HTML（CSP と nonce） |
 | `media/sidebar.js`、`media/sidebar.css` | Webview の画面 |

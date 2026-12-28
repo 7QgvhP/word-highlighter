@@ -22,7 +22,12 @@ export interface MementoLike {
 
 /** 初期状態 */
 export function defaultState(): State {
-  return { schemaVersion: 1, words: [], globalEnabled: true, nextColorIndex: 0 };
+  return { schemaVersion: CURRENT_SCHEMA_VERSION, words: [], globalEnabled: true, nextColorIndex: 0 };
+}
+
+/** 配列や null ではない、ただのオブジェクトか */
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
 export type ParseResult = { ok: true; state: State } | { ok: false; reason: string };
@@ -35,10 +40,10 @@ export function parseState(raw: unknown): ParseResult {
   if (raw === undefined) {
     return { ok: true, state: defaultState() };
   }
-  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
+  if (!isRecord(raw)) {
     return { ok: false, reason: 'データがオブジェクトではありません' };
   }
-  const migrated = migrate(raw as Record<string, unknown>);
+  const migrated = migrate(raw);
   if (!migrated.ok) {
     return migrated;
   }
@@ -81,9 +86,9 @@ function validate(data: Record<string, unknown>): ParseResult {
   const ids = new Set<string>();
   const parsedWords: WordEntry[] = [];
   for (let i = 0; i < words.length; i++) {
-    const w = words[i] as Record<string, unknown> | null;
+    const w: unknown = words[i];
     const where = `words[${i}]`;
-    if (typeof w !== 'object' || w === null || Array.isArray(w)) {
+    if (!isRecord(w)) {
       return { ok: false, reason: `${where} がオブジェクトではありません` };
     }
     if (typeof w.id !== 'string' || w.id.length === 0 || ids.has(w.id)) {
@@ -115,7 +120,7 @@ function validate(data: Record<string, unknown>): ParseResult {
   }
   return {
     ok: true,
-    state: { schemaVersion: 1, words: parsedWords, globalEnabled, nextColorIndex },
+    state: { schemaVersion: CURRENT_SCHEMA_VERSION, words: parsedWords, globalEnabled, nextColorIndex },
   };
 }
 
@@ -128,17 +133,8 @@ function normalizeColor(color: string | null): string | null {
 // 状態を変更する操作（すべて新しい State を返し、引数は変更しない）
 // ---------------------------------------------------------------------------
 
-function cloneState(state: State): State {
-  return { ...state, words: state.words.map((w) => ({ ...w })) };
-}
-
-function updateWord(state: State, id: string, change: (w: WordEntry) => void): State {
-  const next = cloneState(state);
-  const word = next.words.find((w) => w.id === id);
-  if (word) {
-    change(word);
-  }
-  return next;
+function updateWord(state: State, id: string, change: (w: WordEntry) => Partial<WordEntry>): State {
+  return { ...state, words: state.words.map((w) => (w.id === id ? { ...w, ...change(w) } : w)) };
 }
 
 /**
@@ -149,58 +145,54 @@ export function addWord(state: State, text: string, id: string): State {
   if (text.length === 0) {
     throw new Error('空の文字列は登録できません');
   }
-  const next = cloneState(state);
-  next.words.push({
+  const word: WordEntry = {
     id,
     text,
     wholeWord: false,
     regex: false,
     fg: null,
-    bg: autoBgColor(next.nextColorIndex),
+    bg: autoBgColor(state.nextColorIndex),
     enabled: true,
-  });
-  next.nextColorIndex = next.nextColorIndex + 1;
-  return next;
+  };
+  return { ...state, words: [...state.words, word], nextColorIndex: state.nextColorIndex + 1 };
 }
 
 export function toggleEnabled(state: State, id: string): State {
-  return updateWord(state, id, (w) => { w.enabled = !w.enabled; });
+  return updateWord(state, id, (w) => ({ enabled: !w.enabled }));
 }
 
 export function toggleWholeWord(state: State, id: string): State {
-  return updateWord(state, id, (w) => { w.wholeWord = !w.wholeWord; });
+  return updateWord(state, id, (w) => ({ wholeWord: !w.wholeWord }));
 }
 
 export function toggleRegex(state: State, id: string): State {
-  return updateWord(state, id, (w) => { w.regex = !w.regex; });
+  return updateWord(state, id, (w) => ({ regex: !w.regex }));
+}
+
+/** 文字色または背景色を設定する（null は色なし）。不正な色は無視する */
+function setColor(state: State, id: string, key: 'fg' | 'bg', color: string | null): State {
+  if (color !== null && !isHexColor(color)) {
+    return state;
+  }
+  return updateWord(state, id, () => ({ [key]: normalizeColor(color) }));
 }
 
 /** 文字色を設定する（null は色なし）。不正な色は無視する */
 export function setFg(state: State, id: string, color: string | null): State {
-  if (color !== null && !isHexColor(color)) {
-    return state;
-  }
-  return updateWord(state, id, (w) => { w.fg = normalizeColor(color); });
+  return setColor(state, id, 'fg', color);
 }
 
 /** 背景色を設定する（null は色なし）。不正な色は無視する */
 export function setBg(state: State, id: string, color: string | null): State {
-  if (color !== null && !isHexColor(color)) {
-    return state;
-  }
-  return updateWord(state, id, (w) => { w.bg = normalizeColor(color); });
+  return setColor(state, id, 'bg', color);
 }
 
 export function removeWord(state: State, id: string): State {
-  const next = cloneState(state);
-  next.words = next.words.filter((w) => w.id !== id);
-  return next;
+  return { ...state, words: state.words.filter((w) => w.id !== id) };
 }
 
 export function removeAll(state: State): State {
-  const next = cloneState(state);
-  next.words = [];
-  return next;
+  return { ...state, words: [] };
 }
 
 /** 単語を移動する。toIndex は移動後の位置（範囲外は端に丸める） */
@@ -209,17 +201,15 @@ export function moveWord(state: State, id: string, toIndex: number): State {
   if (from < 0 || !Number.isInteger(toIndex)) {
     return state;
   }
-  const next = cloneState(state);
-  const [word] = next.words.splice(from, 1);
-  const to = Math.max(0, Math.min(toIndex, next.words.length));
-  next.words.splice(to, 0, word);
-  return next;
+  const words = [...state.words];
+  const [word] = words.splice(from, 1);
+  const to = Math.max(0, Math.min(toIndex, words.length));
+  words.splice(to, 0, word);
+  return { ...state, words };
 }
 
 export function setGlobalEnabled(state: State, enabled: boolean): State {
-  const next = cloneState(state);
-  next.globalEnabled = enabled;
-  return next;
+  return { ...state, globalEnabled: enabled };
 }
 
 // ---------------------------------------------------------------------------
@@ -233,7 +223,7 @@ export function setGlobalEnabled(state: State, enabled: boolean): State {
 export class StateStore {
   private current: State = defaultState();
   private corruptedReason: string | null = null;
-  private readonly listeners: Array<(state: State) => void> = [];
+  private readonly listeners = new Set<() => void>();
 
   constructor(private readonly memento: MementoLike) {}
 
@@ -265,16 +255,9 @@ export class StateStore {
   }
 
   /** 状態が変わったときに呼ばれる関数を登録する */
-  onDidChange(listener: (state: State) => void): { dispose(): void } {
-    this.listeners.push(listener);
-    return {
-      dispose: () => {
-        const i = this.listeners.indexOf(listener);
-        if (i >= 0) {
-          this.listeners.splice(i, 1);
-        }
-      },
-    };
+  onDidChange(listener: () => void): { dispose(): void } {
+    this.listeners.add(listener);
+    return { dispose: () => { this.listeners.delete(listener); } };
   }
 
   /** 状態を変更して保存する（壊れていたセッションでは保存しない） */
@@ -306,8 +289,8 @@ export class StateStore {
   }
 
   private emit(): void {
-    for (const listener of [...this.listeners]) {
-      listener(this.current);
+    for (const listener of this.listeners) {
+      listener();
     }
   }
 }

@@ -60,7 +60,7 @@ export function toRgba(hex: string, alpha: number): string {
   return `rgba(${r}, ${g}, ${b}, ${alpha})`;
 }
 
-/** カウンタの値から、自動割り当てする背景色を返す */
+/** カウンタの値（0以上の整数）から、自動割り当てする背景色を返す */
 export function autoBgColor(index: number): string {
-  return BG_PALETTE[((index % BG_PALETTE.length) + BG_PALETTE.length) % BG_PALETTE.length];
+  return BG_PALETTE[index % BG_PALETTE.length];
 }

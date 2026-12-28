@@ -27,6 +27,9 @@ export type State = {
   nextColorIndex: number;
 };
 
+/** 単語の登録の結果 */
+export type AddResult = { ok: boolean; error?: string };
+
 /** Webview へ送るメッセージ */
 export type ToWebviewMessage =
   | {
@@ -40,7 +43,7 @@ export type ToWebviewMessage =
       fgPalette: readonly string[];
       bgAlpha: number;
     }
-  | { type: 'addResult'; ok: boolean; error?: string };
+  | ({ type: 'addResult' } & AddResult);
 
 /** Webview から受け取るメッセージ */
 export type FromWebviewMessage =
@@ -54,3 +57,6 @@ export type FromWebviewMessage =
   | { type: 'delete'; id: string }
   | { type: 'deleteAll' }
   | { type: 'move'; id: string; toIndex: number };
+
+/** Webview での操作（ready は provider.ts が処理するため除く） */
+export type WebviewAction = Exclude<FromWebviewMessage, { type: 'ready' }>;

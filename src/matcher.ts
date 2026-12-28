@@ -2,6 +2,7 @@
  * マッチ判定と重なりの解決。
  * vscode モジュールに依存しないため、VS Code を起動せずにテストできる。
  */
+import { errorMessage } from './errors';
 import type { WordEntry } from './types';
 
 /** 行内の範囲（開始は含む、終了は含まない。UTF-16 の位置） */
@@ -16,10 +17,8 @@ export type CompiledWord = {
   fg: string | null;
   bg: string | null;
   wholeWord: boolean;
-  /** 正規表現モードのときの RegExp（g フラグ付き） */
-  regex: RegExp | null;
-  /** 通常モードのときの検索文字列 */
-  literal: string | null;
+  /** 検索するもの。通常モードは文字列、正規表現モードは RegExp（g フラグ付き） */
+  pattern: string | RegExp;
 };
 
 /** compileWords の結果 */
@@ -69,7 +68,7 @@ export function validateRegex(pattern: string): string | null {
     createRegex(pattern);
     return null;
   } catch (e) {
-    return e instanceof Error ? e.message : String(e);
+    return errorMessage(e);
   }
 }
 
@@ -185,12 +184,12 @@ function isRightBoundary(
 export function compileWords(words: readonly WordEntry[]): CompileResult {
   const result: CompileResult = { words: [], invalid: {} };
   for (const w of words) {
-    let regex: RegExp | null = null;
+    let pattern: string | RegExp = w.text;
     if (w.regex) {
       try {
-        regex = createRegex(w.text);
+        pattern = createRegex(w.text);
       } catch (e) {
-        result.invalid[w.id] = e instanceof Error ? e.message : String(e);
+        result.invalid[w.id] = errorMessage(e);
         continue;
       }
     }
@@ -202,8 +201,7 @@ export function compileWords(words: readonly WordEntry[]): CompileResult {
       fg: w.fg,
       bg: w.bg,
       wholeWord: w.wholeWord,
-      regex,
-      literal: w.regex ? null : w.text,
+      pattern,
     });
   }
   return result;
@@ -217,44 +215,32 @@ export function compileWords(words: readonly WordEntry[]): CompileResult {
 export function findInLine(
   word: CompiledWord,
   line: string,
-  classifier: WordSeparatorClassifier | null,
+  classifier: WordSeparatorClassifier,
 ): Span[] {
   const spans: Span[] = [];
   const accept = (start: number, length: number): void => {
-    if (!word.wholeWord || !classifier || isValidMatch(classifier, line, start, length)) {
+    if (!word.wholeWord || isValidMatch(classifier, line, start, length)) {
       spans.push({ start, end: start + length });
     }
   };
 
-  if (word.literal !== null) {
-    const needle = word.literal;
-    let from = 0;
-    while (from <= line.length - needle.length) {
-      const index = line.indexOf(needle, from);
-      if (index < 0) {
-        break;
-      }
-      accept(index, needle.length);
-      from = index + needle.length;
+  const { pattern } = word;
+  if (typeof pattern === 'string') {
+    // 空の文字列は compileWords で除いているため、必ず前に進む
+    for (let i = line.indexOf(pattern); i >= 0; i = line.indexOf(pattern, i + pattern.length)) {
+      accept(i, pattern.length);
     }
     return spans;
   }
 
-  const regex = word.regex;
-  if (!regex) {
-    return spans;
-  }
-  regex.lastIndex = 0;
-  while (regex.lastIndex <= line.length) {
-    const m = regex.exec(line);
-    if (!m) {
-      break;
-    }
+  pattern.lastIndex = 0;
+  let m: RegExpExecArray | null;
+  while ((m = pattern.exec(line)) !== null) {
     const length = m[0].length;
     if (length === 0) {
       // 空文字への一致は無限ループの原因になるため、スキップして1文字（サロゲートペアは2）進める
       const code = line.codePointAt(m.index);
-      regex.lastIndex = m.index + (code !== undefined && code > 0xffff ? 2 : 1);
+      pattern.lastIndex = m.index + (code !== undefined && code > 0xffff ? 2 : 1);
       continue;
     }
     accept(m.index, length);
@@ -271,7 +257,7 @@ export function findInLine(
 export function computeLineSegments(
   words: readonly CompiledWord[],
   line: string,
-  classifier: WordSeparatorClassifier | null,
+  classifier: WordSeparatorClassifier,
 ): Segment[] {
   if (line.length === 0 || words.length === 0) {
     return [];
@@ -351,7 +337,7 @@ export function searchLineRanges(
     if (last && r[0] <= last[1] + 1) {
       last[1] = Math.max(last[1], r[1]);
     } else {
-      merged.push([r[0], r[1]]);
+      merged.push(r);
     }
   }
   return merged;

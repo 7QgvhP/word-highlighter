@@ -7,7 +7,7 @@
 
 ## 技術スタックと主要ディレクトリ
 - TypeScript / VS Code 拡張機能。実行時の依存ライブラリはない。バンドルは esbuild、型チェックは `tsc --noEmit`、lint は ESLint。
-- `src/`: 本体（`extension.ts`、`store.ts`、`matcher.ts`、`decorator.ts`、`colors.ts`、`types.ts`、`sidebar/`）
+- `src/`: 本体（`extension.ts`、`store.ts`、`matcher.ts`、`decorator.ts`、`colors.ts`、`types.ts`、`errors.ts`、`sidebar/`）
 - `media/`: Webview の画面とアイコン
 - `test/`: `node:test` によるテスト
 - `samples/word-match.txt`: 単語一致の確認用の入力

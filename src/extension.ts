@@ -5,7 +5,7 @@ import * as vscode from 'vscode';
 import { randomUUID } from 'node:crypto';
 import { Decorator } from './decorator';
 import { compileWords, type CompileResult } from './matcher';
-import { PALETTE_INFO, SidebarProvider, VIEW_ID } from './sidebar/provider';
+import { SidebarProvider, VIEW_ID } from './sidebar/provider';
 import {
   StateStore,
   addWord,
@@ -19,7 +19,7 @@ import {
   toggleRegex,
   toggleWholeWord,
 } from './store';
-import type { FromWebviewMessage } from './types';
+import type { AddResult, WebviewAction } from './types';
 
 /** 全体のオン/オフを表すコンテキストキー（タイトルバーのボタンの切り替えに使う） */
 const CONTEXT_GLOBAL_ENABLED = 'wordHighlighter.globalEnabled';
@@ -35,13 +35,13 @@ export function activate(context: vscode.ExtensionContext): void {
   const apply = (): void => {
     const state = store.state;
     compiled = compileWords(state.words);
-    decorator.setWords(compiled.words, state.globalEnabled);
+    decorator.setWords(state.globalEnabled ? compiled.words : []);
     void vscode.commands.executeCommand('setContext', CONTEXT_GLOBAL_ENABLED, state.globalEnabled);
     sidebar.postState();
   };
 
   /** 単語を登録する（入力欄・コマンド共通） */
-  const register = async (text: string): Promise<{ ok: boolean; error?: string }> => {
+  const register = async (text: string): Promise<AddResult> => {
     if (text.length === 0) {
       return { ok: false, error: '空の文字列は登録できません。' };
     }
@@ -67,7 +67,7 @@ export function activate(context: vscode.ExtensionContext): void {
   const setGlobal = (enabled: boolean): Promise<void> =>
     store.update((s) => setGlobalEnabled(s, enabled));
 
-  const handle = async (m: FromWebviewMessage): Promise<{ ok: boolean; error?: string } | void> => {
+  const handle = async (m: WebviewAction): Promise<AddResult | void> => {
     switch (m.type) {
       case 'add':
         return register(m.text);
@@ -87,18 +87,14 @@ export function activate(context: vscode.ExtensionContext): void {
         return confirmDeleteAll();
       case 'move':
         return store.update((s) => moveWord(s, m.id, m.toIndex));
-      case 'ready':
-        return;
     }
   };
 
   const sidebar = new SidebarProvider(context.extensionUri, {
     snapshot: () => ({
-      type: 'state',
       state: store.state,
       invalid: compiled.invalid,
       corrupted: store.corrupted,
-      ...PALETTE_INFO,
     }),
     handle,
   });
@@ -124,7 +120,8 @@ export function activate(context: vscode.ExtensionContext): void {
 
     // 編集・スクロール・表示エディタの変更は、待ち時間の後に再描画する
     vscode.workspace.onDidChangeTextDocument((e) => {
-      if (vscode.window.visibleTextEditors.some((ed) => ed.document === e.document)) {
+      // 保存などで、内容が変わらないときの通知は無視する
+      if (e.contentChanges.length > 0 && vscode.window.visibleTextEditors.some((ed) => ed.document === e.document)) {
         decorator.scheduleRefresh();
       }
     }),
@@ -144,10 +141,6 @@ export function activate(context: vscode.ExtensionContext): void {
   if (store.corrupted) {
     void notifyCorrupted(store);
   }
-}
-
-export function deactivate(): void {
-  // 後始末は context.subscriptions で行う
 }
 
 /**
