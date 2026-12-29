@@ -2,9 +2,9 @@
   "name": "word-highlighter",
   "displayName": "word-highlighter",
   "description": "サイドバーに登録した単語を、エディタ上で文字色・背景色つきで強調表示します。",
-  "version": "1.2.3",
+  "version": "1.2.4",
   "publisher": "7QgvhP",
-  "license": "UNLICENSED",
+  "license": "MIT",
   "repository": {
     "type": "git",
     "url": "https://github.com/7QgvhP/word-highlighter.git"
@@ -111,7 +111,7 @@
     "typecheck": "tsc --noEmit",
     "build-test": "esbuild test/*.test.ts --bundle --outdir=dist-test --out-extension:.js=.cjs --format=cjs --platform=node --target=node20",
     "test": "npm run lint && npm run typecheck && npm run build-test && node --test \"dist-test/**/*.cjs\"",
-    "package": "vsce package --skip-license"
+    "package": "vsce package"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

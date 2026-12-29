@@ -40,4 +40,4 @@ code --install-extension word-highlighter-X.Y.Z.vsix
 
 ## ライセンス
 
-`UNLICENSED`（`package.json`）。LICENSE ファイルは置いていない。
+[MIT ライセンス](LICENSE)で公開している。

@@ -14,7 +14,7 @@ npm install
 ```bash
 npm run compile   # dist/extension.js に1ファイルにまとめる（esbuild）
 npm run watch     # 変更を監視してビルドする
-npm run package   # vsix を作る（vsce package --skip-license。LICENSE ファイルを置かないため）
+npm run package   # vsix を作る（vsce package）
 ```
 
 `npm run package` は、`word-highlighter-<バージョン>.vsix` をリポジトリの直下に作る（Git 管理外）。
