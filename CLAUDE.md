@@ -43,7 +43,6 @@ npm run package   # vsix の作成
 今後の開発で、次の変更を行う際は、同じ作業の中で該当ドキュメントも更新すること。
 - 機能の追加・変更・削除 → `docs/spec.md`、`docs/usage.md`、`CHANGELOG.md`
 - 構成や設計の変更 → `docs/architecture.md`
-- 設定項目の追加・変更 → `docs/configuration.md`
 - 技術選定や設計方針を変える判断 → 新しい ADR を `docs/adr/` に追加する（既存の ADR は書き換えず、ステータスを Superseded にして、新しい ADR から参照する）
 - バージョンを上げるとき → `CHANGELOG.md` に新しいバージョンの節（`## [X.Y.Z] - YYYY-MM-DD`）を追加し、「バージョンの記録場所」のファイルをすべて同じコミットで更新する
 
