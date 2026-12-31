@@ -17,7 +17,7 @@
 
 ## クイックスタート
 
-前提：VS Code 1.141 以上。
+前提：VS Code 1.141 以降。
 
 [GitHub Releases](https://github.com/7QgvhP/word-highlighter/releases) から vsix をダウンロードしてインストールし、アクティビティバーの「単語ハイライト」から単語を登録する。
 

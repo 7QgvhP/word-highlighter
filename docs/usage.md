@@ -2,7 +2,7 @@
 
 ## 前提条件
 
-- VS Code 1.141 以上（`engines.vscode` は `^1.141.0`）。Windows を対象にしている。
+- VS Code 1.141 以降（`engines.vscode` は `^1.141.0`）。Windows を対象にしている。
 
 ## インストール
 
